@@ -2,12 +2,12 @@ import datetime
 import pickle
 from io import StringIO
 from operator import attrgetter
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.core import management
-from django.db import DEFAULT_DB_ALIAS, router, transaction
+from django.db import DEFAULT_DB_ALIAS, connections, router, transaction
 from django.db.models import signals
 from django.db.utils import ConnectionRouter
 from django.test import SimpleTestCase, TestCase, override_settings, skipIfDBFeature
@@ -2048,18 +2048,21 @@ class AuthTestCase(TestCase):
         self.assertEqual(User.objects.using("other").count(), 1)
 
     def test_dumpdata(self):
-        "dumpdata honors allow_migrate restrictions on the router"
+        """
+        dumpdata includes models that allow_migrate() disallows if their table
+        exists.
+        """
         User.objects.create_user("alice", "alice@example.com")
         User.objects.db_manager("default").create_user("bob", "bob@example.com")
 
-        # dumping the default database doesn't try to include auth because
-        # allow_migrate prohibits auth on default
+        # allow_migrate() prohibits auth on default, but the tables exist.
         new_io = StringIO()
         management.call_command(
             "dumpdata", "auth", format="json", database="default", stdout=new_io
         )
         command_output = new_io.getvalue().strip()
-        self.assertEqual(command_output, "[]")
+        self.assertIn('"email": "bob@example.com"', command_output)
+        self.assertNotIn('"email": "alice@example.com"', command_output)
 
         # dumping the other database does include auth
         new_io = StringIO()
@@ -2068,6 +2071,21 @@ class AuthTestCase(TestCase):
         )
         command_output = new_io.getvalue().strip()
         self.assertIn('"email": "alice@example.com"', command_output)
+
+    def test_dumpdata_disallowed_model_without_table(self):
+        """
+        dumpdata skips models that allow_migrate() disallows if their table
+        doesn't exist.
+        """
+        new_io = StringIO()
+        with patch.object(
+            connections["default"].introspection, "table_names", return_value=[]
+        ) as table_names:
+            management.call_command(
+                "dumpdata", "auth", format="json", database="default", stdout=new_io
+            )
+        self.assertEqual(new_io.getvalue().strip(), "[]")
+        table_names.assert_called_once_with(include_views=True)
 
 
 class AntiPetRouter:

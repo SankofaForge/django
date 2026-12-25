@@ -520,6 +520,10 @@ PostgreSQL 16 and higher.
 Miscellaneous
 -------------
 
+* The :cli:`dumpdata` command now includes models that a database router's
+  :meth:`allow_migrate` method disallows if their table exists in the database.
+  Use :option:`dumpdata --exclude` to omit them.
+
 * Views decorated with :func:`~django.views.decorators.http.require_safe` now
   also accept the ``QUERY`` method, which :rfc:`RFC 10008 <10008#section-2>`
   defines as safe and idempotent. Use ``require_http_methods(["GET", "HEAD"])``

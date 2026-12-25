@@ -1,3 +1,4 @@
+import functools
 import gzip
 import os
 import warnings
@@ -181,6 +182,21 @@ class Command(BaseCommand):
 
             raise CommandError("Unknown serialization format: %s" % format)
 
+        @functools.cache
+        def get_table_names():
+            return set(connections[using].introspection.table_names(include_views=True))
+
+        def can_dump(model):
+            if model._meta.proxy:
+                return False
+            if router.allow_migrate_model(using, model):
+                return True
+            # The router only controls where Django migrates the model. Its
+            # table may still exist, e.g. on a replica or an external database.
+            introspection = connections[using].introspection
+            table_name = introspection.identifier_converter(model._meta.db_table)
+            return table_name in get_table_names()
+
         def get_objects(count_only=False):
             """
             Collate the objects to be serialized. If count_only is True, just
@@ -208,7 +224,7 @@ class Command(BaseCommand):
                         % model._meta.label,
                         category=ProxyModelWarning,
                     )
-                if not model._meta.proxy and router.allow_migrate_model(using, model):
+                if can_dump(model):
                     if use_base_manager:
                         objects = model._base_manager
                     else:

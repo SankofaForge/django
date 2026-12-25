@@ -392,6 +392,14 @@ once:
 
 Specifies the database from which data will be dumped. Defaults to ``default``.
 
+Models for which a :ref:`database router's <topics-db-multi-db-routing>`
+:meth:`allow_migrate` method returns ``False`` are skipped only if their table
+doesn't exist in the database.
+
+.. versionchanged:: 6.2
+
+    In older versions, these models were always skipped.
+
 .. cli-option:: --natural-foreign
 
 Uses the ``natural_key()`` model method to serialize any foreign key and
